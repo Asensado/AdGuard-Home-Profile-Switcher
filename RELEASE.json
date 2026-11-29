@@ -1,0 +1,8 @@
+{
+  "name": "AdGuard Home Profile Switcher",
+  "version": "0.1.0",
+  "tag": "v0.1.0",
+  "channel": "beta",
+  "prerelease": true,
+  "repository": "Asensado/AdGuard-Home-Profile-Switcher"
+}
