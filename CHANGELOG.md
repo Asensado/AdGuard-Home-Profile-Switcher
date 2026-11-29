@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.1 · Beta
+
+- Family enables SafeSearch and supported engine restrictions when selected. Existing policies are preserved; legacy Family without SafeSearch is Custom.
+- Locally bundled KJV Bible verses, independently configurable in Admin → Appearance.
+- What’s New page and per-browser notices; clear installed-version-behind warnings on main/admin pages.
+- Experimental console-only 0.1.0 → 0.1.1 update and code rollback with private backups, read-only candidate checks, health checks, failure recovery and permission revocation.
+- Simpler README, separate reference and update/recovery guide.
+
+
 ## 0.1.0 — initial public beta
 
 - Portable, configurable self-hosted AdGuard DNS profile switching for same-L2

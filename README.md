@@ -1,339 +1,132 @@
 # AdGuard Home Profile Switcher
 
-**Version 0.1.0 · Beta / initial public release · Self-hosted · AI-assisted**
+**Version 0.1.1 · Beta · GPLv3**
 
-A small, responsive, self-service dashboard for **Family**, **Standard** and **Off**
-DNS protection on the device that opens it. Built for an existing AdGuard Home
-installation in a Debian Proxmox LXC. No Docker, cloud account, application
-framework, database server or runtime Python dependencies required.
+Let people on your home network choose DNS protection **for their own device** through a simple local web page.
 
-**Made with ❤️ by Asensado using ChatGPT.** This is an independent community
-project, not an official AdGuard product. AI assistance and passing tests are
-not a substitute for reviewing code, keeping backups and testing your network.
+Made with ❤️ by Asensado using ChatGPT. This is an independent community project, not an official AdGuard product.
 
-> **Read before installing:** this version requires **AdGuard Home to be your
-> DHCP server**, a single private IPv4 LAN, direct device DNS and a matching
-> Linux neighbor/ARP identity. It deliberately fails closed if a router, NAT,
-> VPN, proxy or repeater hides who a device is. The installer does **not** migrate
-> DHCP, change your router, edit global AdGuard settings or install blocklists.
+![Profile dashboard with synthetic demonstration data](docs/screenshots/desktop.jpg)
 
-![Desktop dashboard with synthetic demo data](docs/screenshots/desktop.jpg)
+## What do the three buttons do?
 
-## What it does
+| Profile | Ads and trackers¹ | Malware/phishing | Adult sites | SafeSearch² |
+| --- | --- | --- | --- | --- |
+| **Family** | Block | Block | Block | On |
+| **Standard** | Block | Block | Allow | Off |
+| **Off** | Allow | Allow | Allow | Off |
 
-| Profile | Configured blocklists / ads | Malware and phishing | Adult content | SafeSearch |
-|---|---|---|---|---|
-| **Family** | On | On | On | Off |
-| **Standard** | On | On | Off | Off |
-| **Off** | Off | Off | Off | Off |
+¹ Uses your existing AdGuard blocklists. DNS cannot block every ad, pop-up or streaming/video ad. ² Includes AdGuard's supported search engines and YouTube Restricted Mode. No filter catches everything.
 
-- Device-only profile changes, bound to a verified DHCP **MAC address**, not a
-  fixed IP. Normal IP renewal keeps the preference; a new device receiving an
-  old address does not inherit it.
-- Master password for Standard/Off, with optional permission remembered for
-  **this browser on this device** for 30 days. The browser never stores the password.
-- A mandatory first-run password change: the initial password is `password`,
-  but settings stay locked until you replace it with a 12–256-character password
-  using the private one-time code from the installation console.
-- Permanent profiles or temporary profiles for 15 minutes, 1 hour or 24 hours,
-  with persisted restoration after a service restart.
-- An AdGuard client display name, your own history/clear-history confirmation,
-  dark/light mode and a domain-block explanation page.
-- `/admin`: master-authenticated device/profile overview, password change,
-  admin sign-out and an option to hide the project footer/author-message links.
-- `/setup`: guided first-run setup explaining profiles, timers, device identity,
-  naming, history and DNS requirements.
-- Release/channel labels and GitHub update notices, with no automatic code execution.
-- HTTP for a trusted LAN, or optional native HTTPS with your own certificate.
+Standard and Off need the master password. You can remember permission for 30 days in that browser. A device's profile follows its verified network identity through ordinary IP changes. Other devices keep their own settings.
 
-The project contains **no household-specific router integration, garage controls,
-personal configuration, private domain, credentials, device inventory or home
-recovery records**. Example IPs and synthetic test/demo devices are placeholders.
+You can also choose a temporary profile, name your device, view/clear your dashboard activity, use dark mode, and check why a domain was blocked.
 
-## Is my setup supported?
+## Will this work with my setup?
 
-| Setup | Support in 0.1.0 |
-|---|---|
-| Debian 12/13 LXC, same container as native AdGuard, Python 3.11+ | Intended deployment; no dependency on a particular Proxmox node/CT ID |
-| Different private IP/subnet/interface/available port | Configurable; RFC1918 IPv4 LANs supported |
-| HTTP on a trusted private LAN | Supported; passwords/sessions are **not encrypted** in transit |
-| HTTPS, matching trusted certificate | Supported without a reverse proxy |
-| AdGuard supplies DHCP and clients query it directly | Required |
-| DHCP static reservations already in AdGuard | Recognized; not created or required by the switcher |
-| Router supplies DHCP; router forwards all DNS under its own IP | Not supported for safe automatic MAC targeting |
-| Multiple routed VLANs, Docker/NAT, a separate dashboard host, reverse proxy | Not supported; do not disable identity guards to force it |
-| IPv6-only / general dual-stack device identity | Not supported by this IPv4 identity implementation |
-| Repeater replaces device MACs | Rejected rather than auto-trusted |
-| Arbitrary browser/ad/HTTPS block-page interception | Not implemented; see [limitations](#limitations) |
+This beta supports a specific setup. Before installing, check **all** of these:
 
-The code is architecture-independent Python. A working native AdGuard binary and
-ordinary `iproute2`/OpenSSL are required on the target architecture. Physical
-Proxmox hardware, every Linux release and every AdGuard version have not been
-individually tested. See [testing and compatibility](docs/TESTING.md) for the
-actual checks and current gaps. This is a beta, not a universal compatibility claim.
+- AdGuard Home is already running natively in a **Debian 12 or 13 Proxmox container** with Python 3.11 or newer.
+- **AdGuard Home supplies DHCP** (hands out device addresses). Your router's DHCP is off.
+- Devices use AdGuard directly for DNS, and AdGuard's query log shows their individual IP addresses.
+- The dashboard and devices share one private IPv4 network. The container has a fixed IP address.
+- AdGuard protection, a working blocklist and non-anonymized query logging are enabled.
 
-## Before you start
+**Stop here if your router still supplies DHCP, or DNS requests all appear as your router.** This installer will not change DHCP, your router, Wi-Fi or global AdGuard settings. Moving DHCP requires a separate plan to avoid address conflicts. Do not turn off identity checks to force an unsupported setup.
 
-1. Back up your AdGuard configuration/data and the LXC. Keep console access.
-2. Confirm the container has a **static LAN IP** and your gateway is unchanged.
-3. AdGuard must already be configured and running, with an enabled, populated
-   blocklist and global protection enabled.
-4. AdGuard DHCP must already be enabled on the intended interface. If moving
-   from router DHCP, plan occupied-address exclusions and existing leases, turn
-   off the old DHCP responder, then enable the new one. **Never run two competing
-   DHCP servers.** This repository does not automate that network migration.
-5. Client DNS must point directly to AdGuard. On a client, `nslookup example.com`
-   should show your AdGuard address, and the AdGuard query log should show the
-   individual client's IP, not only the router's IP.
-6. Enable non-anonymized AdGuard query logs. Recent exact-client queries are
-   needed for the DNS proof. Six-hour retention is a reasonable starting example,
-   not automatically configured here. Do not disable logging for the test client.
-7. Ensure the chosen dashboard port is free, and review your LXC/router firewall.
-   Do not add a public port forward or expose this application to the Internet.
+Routed VLANs, reverse proxies, general IPv6 device tracking, Docker/NAT and repeaters that hide device identities are not supported yet. Read [compatibility and limitations](docs/LIMITATIONS.md) if unsure. This is a beta, not a guarantee for every Proxmox installation.
 
-Changing global adult protection is **not** automatic. Devices with no explicit
-client retain your existing AdGuard defaults until they select a profile. If you
-want Family network-wide by default, deliberately enable the appropriate global
-filtering/Safe Browsing/parental settings in AdGuard yourself. The switcher shows
-inherited defaults instead of pretending they are Family. SafeSearch remains
-separate and is OFF in all explicit switcher profiles.
+## Install
 
-## Install in the existing AdGuard container
+Use the **console inside your AdGuard container**, as root. Keep a backup of the container and AdGuard configuration first. These commands install the dashboard alongside AdGuard; they do not replace it.
 
-Use the Proxmox console or your existing SSH connection **inside the AdGuard LXC**.
-The container ID is yours; no example ID needs to match this project.
+### 1. Download and review
 
 ```sh
 apt update
 apt install --no-install-recommends python3 openssl iproute2 git ca-certificates
-
 git clone https://github.com/Asensado/AdGuard-Home-Profile-Switcher.git
 cd AdGuard-Home-Profile-Switcher
-git checkout v0.1.0
+git checkout v0.1.1
+```
 
-# Review these files and the license before running anything as root.
-less install.sh
+Review `install.sh`, the source and [license](LICENSE) before running downloaded code as root.
+
+### 2. Install and configure
+
+```sh
 sh install.sh
 python3 /opt/adguard-profile-switcher/configure.py
 ```
 
-The installer refuses to overwrite an existing installation. It creates a
-non-login service account, installs source/static assets and a hardened systemd
-unit, and **does not start the service**. The configuration helper asks privately
-for your existing AdGuard admin password. Do not paste it into GitHub, issue
-reports or a shell command.
+The helper asks for:
 
-It asks for your static IP, LAN CIDR, DHCP interface, free dashboard port,
-transport, exact origin, loopback AdGuard API URL and infrastructure IPs to
-exclude. These example values are deliberately generic:
+- Your existing AdGuard administrator username/password. Enter them privately in the console.
+- The container's fixed IP, network range, DHCP interface and addresses to exclude from self-service, such as your router and servers.
+- A free dashboard port, such as **8080**, and its full web address.
+- AdGuard's local API address. For example, `http://127.0.0.1:80`; use your actual admin port.
+- HTTP or HTTPS. HTTP needs no certificate, but passwords are **unencrypted** on the network. Use only a trusted LAN. HTTPS setup is [documented separately](docs/MAINTENANCE.md#optional-https).
 
-```text
-Container IP:       192.168.50.10
-LAN:                192.168.50.0/24
-Gateway:            192.168.50.1
-DHCP interface:     eth0
-Dashboard port:     8080
-Browser origin:     http://192.168.50.10:8080
-AdGuard API:        http://127.0.0.1:80
-```
+For example, a container at `192.168.50.10` might use `http://192.168.50.10:8080`. Replace that address with yours. The helper checks AdGuard without changing its settings, then prints a **private one-time setup code** and your dashboard URL.
 
-Replace them with **your** network. AdGuard's admin interface might use a different
-port. If AdGuard already occupies 8080, choose another free unprivileged port,
-such as 8081. No port below 1024 is required. The origin includes its port and has
-no trailing slash. Exclude infrastructure addresses so servers/router cannot
-accidentally use device self-service controls.
-
-The helper performs **read-only** AdGuard/DHCP/logging/filter preflight checks,
-checks whether the dashboard can bind, writes protected configuration and
-prints a high-entropy **one-time setup code**. Keep that code private.
+### 3. Start the dashboard
 
 ```sh
 systemctl enable --now adguard-profile-switcher
 systemctl status adguard-profile-switcher --no-pager
 ```
 
-### First browser visit
+### 4. Complete the web guide
 
-On an eligible device on the same LAN, open the URL printed by setup. Example:
+Open the printed URL **from a device on your home network**. Enter the private setup code and choose your master password. The initial password is `password`, but all settings stay locked until you replace it with a password of at least 12 characters.
 
-**`http://192.168.50.10:8080/setup`**
+![First-run setup guide using demonstration data](docs/screenshots/setup.jpg)
 
-1. Enter the one-time console code and choose/repeat your new master password.
-   The factory `password` cannot unlock normal settings. Without the private
-   console code, another LAN visitor cannot claim first setup just by knowing it.
-2. Read the three-profile and temporary-duration explanation.
-3. Review device naming, history, clear-history and direct DNS requirements.
-4. Open device controls and choose a profile. Use `/admin` to manage the
-   installation's password/appearance and review other devices' selected profiles.
+The guide explains profiles, time limits, device names, history and DNS requirements. If verification fails, use the [troubleshooting guide](docs/TROUBLESHOOTING.md); reconnecting Wi-Fi may refresh an old lease. Do not publish passwords, setup codes, logs or your device inventory in issues.
 
-![Guided setup with synthetic demo data](docs/screenshots/setup.jpg)
+## Everyday use
 
-Lost the setup code? Use the **local root recovery procedure** in
-[maintenance](docs/MAINTENANCE.md#recover-the-master-password-or-setup-code).
-Do not delete the state database or bypass the password/identity checks.
+Open the dashboard **on the device you want to change**. Choose a time limit, then Family, Standard or Off. A green **Active** indicator means the application verified the configured policy and DNS attribution; orange means it is checking/applying, and red means review is needed. DNS caches and existing connections can delay visible effects.
 
-## Daily use
+- **Device name and recent changes:** name this AdGuard client and see recent changes. This does not rename the device's operating system or DHCP hostname.
+- **History:** view or clear this device's dashboard activity. This does not erase AdGuard DNS query logs.
+- **Admin:** add `/admin` to the dashboard address. Sign in to see device profiles, change the master password, and independently show/hide Bible verses and the project footer. Admin access expires after 15 minutes.
+- **What’s New:** add `/whats-new`, or follow the navigation link. Main and admin pages also warn when a newer release is available. Checks can include beta releases, which are labeled.
 
-- **Profiles:** open the dashboard from the device you want to change. Select
-  duration first, then Family/Standard/Off. Standard and Off ask for the master
-  password unless this browser has an unexpired remembered grant.
-- **Remember permission:** opt in at a successful password-protected change.
-  The header's “Require password again” revokes that browser's remembered access.
-  It does not turn authentication off installation-wide.
-- **Device name:** expand “Device name and recent changes.” This changes the
-  persistent AdGuard client display name, not DHCP reservations or the OS hostname.
-- **Temporary profiles:** the server restores the original protection even with
-  the browser closed/device offline. A later temporary choice keeps the original
-  baseline; a permanent choice cancels the timer. External administrator protection
-  changes are preserved rather than blindly overwritten at expiry.
-- **History:** `/history` shows your device's recent dashboard changes. Clear
-  requires a confirmation and affects only this device's activity. It does not
-  clear AdGuard DNS logs or private before/after journals.
-- **Admin:** open `/admin`, authenticate with the current master, and review
-  persistent clients/current DHCP devices and profiles. Admin is a separate
-  15-minute browser-and-device-bound grant; remembered profile access is not
-  admin access. This version's overview is read-only; no arbitrary-device editing.
-- **Password change:** in `/admin`, supply the current password and a new matching
-  pair. Other browser sessions and all admin/remembered grants are revoked.
-  AdGuard's own administrator password is not changed.
-- **Footer:** `/admin` → Appearance can hide the footer/author-message links on
-  all devices. Copyright/license notices still remain in the distributed source.
-- **Why blocked:** `/blocked` checks a domain's current-device A/AAAA filtering
-  reasons and list names. It does not visit the site, add exceptions or invent
-  an ad/malware category when a mixed blocklist supplies only a list match.
+<p align="center"><img src="docs/screenshots/mobile.jpg" width="280" alt="Mobile dashboard with demonstration data"></p>
 
-<p align="center"><img src="docs/screenshots/mobile.jpg" width="280" alt="Phone-sized dashboard with synthetic data"></p>
+![Admin overview using demonstration devices](docs/screenshots/admin.jpg)
 
-![Admin page with synthetic devices](docs/screenshots/admin.jpg)
+Bible verses are bundled KJV text, selected locally each day. No verse or analytics service is contacted. The update check contacts GitHub for public release information; device names, passwords and DNS history are not sent.
 
-## HTTP, HTTPS and security
+**Upgrading from 0.1.0:** existing device policies are preserved. Select Family again to enable its new SafeSearch settings. An older Family policy without SafeSearch is accurately displayed as Custom until changed.
 
-**HTTP is supported for convenience, but LAN does not mean encrypted or hostile-
-client-proof.** A network observer can read HTTP passwords and session cookies;
-a network attacker may interfere with traffic. Use HTTPS for a shared/untrusted
-LAN or sensitive deployment. Never publish this dashboard using a port forward,
-DMZ, public reverse proxy or tunnel. HTTP and HTTPS use distinct cookie names;
-HTTPS cookies have Secure and the `__Host-` prefix.
+## Updates, backups and rollback
 
-For optional HTTPS, provide a certificate/full chain and key matching your chosen
-hostname/IP and trusted by your clients; choose `https` during configuration.
-See [HTTPS setup and renewal](docs/MAINTENANCE.md#optional-https). There is no
-Cloudflare dependency, private domain assumption or bundled CA/private key.
-Native TLS retains the real peer address. Reverse proxies are deliberately
-unsupported, and forwarded identity headers are rejected rather than trusted.
+**Nothing updates automatically.** Website update notices cannot install code.
 
-Implemented safeguards include:
+Version 0.1.1 includes an **experimental root-console update tool** for the reviewed **0.1.0 → 0.1.1** migration, plus code rollback to 0.1.0. It uses a separate local checkout, a dry run, private backups, candidate checks, restart checks and automatic code rollback on a detected failure. It never restarts AdGuard or restores an old database over newer device settings.
 
-- Authoritative DHCP lease + interface-scoped neighbor MAC + fresh DNS-query
-  attribution + MAC-bound browser session for device actions.
-- No submitted target MAC/IP; overlapping/shared identifiers fail closed.
-- Exact Host/Origin validation, SameSite/HttpOnly cookies, duplicate header/JSON
-  rejection, bounded bodies/responses/timeouts and CSP/frame restrictions.
-- Salted scrypt verifiers, persisted password attempt limits, separate admin
-  grants, one-time initial setup code and forced default-password replacement.
-- Readback and target-specific compensation on failed API updates; durable
-  temporary-profile restoration; no automatic replay of writes after a timeout.
-- Dedicated unprivileged systemd user, no Linux capabilities, private state,
-  read-only application files and bounded threads/memory/file descriptors.
-- Fixed GitHub release metadata endpoint with caching, bounded response size,
-  no credentials and no automatic download/install/execution of updates.
+Follow [the step-by-step update and rollback guide](docs/UPDATING.md). Do not rerun the installer over an existing installation. Keep console access and an independent LXC backup: no updater can guarantee recovery from disk failure, power loss or every application bug.
 
-**These safeguards do not make MAC addresses cryptographic identity, stop all
-malware, enforce DNS use against determined bypasses, or eliminate every LAN
-attack.** See [SECURITY.md](SECURITY.md), the [review](docs/SECURITY-REVIEW.md) and
-[known limitations](docs/LIMITATIONS.md). Report a security problem privately
-using GitHub's security advisory mechanism when available; do not post secrets.
+## Security and help
 
-## Privacy and update notices
+Keep this dashboard **LAN-only**. Never forward its port or expose it through a public tunnel. HTTP remains unencrypted; optional HTTPS protects passwords in transit. Browser Secure DNS, VPNs and Private Relay may bypass your DNS path or prevent device verification. A changed private Wi-Fi MAC is a new identity.
 
-The application stores hashed browser tokens, MAC-bound session metadata,
-settings timers, its master verifier and device-scoped dashboard activity locally.
-The AdGuard admin credential remains in a protected local file because the
-backend must authenticate to AdGuard. Raw before/after journals and backups
-have separate retention from the UI history. There are no analytics services.
+The service runs without root privileges. It checks DHCP, neighboring-device identity and a fresh device-specific DNS query before sensitive actions. Passwords are hashed; browser/admin permissions are bounded and can be revoked. MAC identity cannot defeat every hostile device on a shared network. Read the [security review](docs/SECURITY-REVIEW.md) and [security policy](SECURITY.md).
 
-When a page asks for version status, the server fetches this repository's public
-GitHub release metadata, at most once an hour after success (five minutes after
-failure). GitHub sees the server's public IP and standard request metadata;
-**no device names, MACs, passwords or DNS history are included**. Browser requests
-stay same-origin. An offline/rate-limited update check does not disable filtering.
-Version/channel labels distinguish stable, beta, alpha and release candidates;
-notices may include prereleases, and never install anything automatically.
+- [Troubleshooting](docs/TROUBLESHOOTING.md)
+- [Updates and rollback](docs/UPDATING.md)
+- [Backups, HTTPS and password recovery](docs/MAINTENANCE.md)
+- [Detailed reference](docs/REFERENCE.md)
+- [Testing and compatibility evidence](docs/TESTING.md)
+- [What’s New / changelog](CHANGELOG.md)
+- [Known issues and feature requests](https://github.com/Asensado/AdGuard-Home-Profile-Switcher/issues)
 
-## Limitations
+For development: `python3 -m unittest discover -s tests` and `node --test tests/test_frontend.cjs`. Runtime uses Python's standard library; Node is only for tests.
 
-- AdGuard DHCP/direct per-device DNS and one same-L2 IPv4 LAN are requirements,
-  not optional convenience settings. Private/random MAC changes are new identities.
-- Browser Secure DNS, VPNs, alternate IPv6 DNS or Private Relay can bypass the
-  intended DNS path or prevent proof. The app cannot enforce gateway/firewall policy.
-- DNS filtering cannot remove every pop-up, same-domain ad, tracker or YouTube/
-  Prime/Twitch video ad. Existing DNS caches and connections delay changes.
-- A local certificate cannot authenticate an unrelated blocked HTTPS website.
-  Automatic warning-free blocked-site redirects are not implemented; use `/blocked`.
-- Off disables optional per-client filtering; it cannot override upstream/network
-  policy. Some AdGuard versions bypass DNS rewrites in Off. A hostname must remain
-  resolvable in every profile; use a stable IP URL or independent DNS record.
-- No automatic DHCP migration, blocklist changes, global policy changes, backups,
-  TLS certificate issuance/renewal or auto-updates. Those are deliberate operator tasks.
-- The backend needs an AdGuard administrator credential; AdGuard's API does not
-  give this application a purpose-specific limited role. Protect the service/state.
+## License and a message for you
 
-Further details and follow-up items are tracked in
-[GitHub Issues](https://github.com/Asensado/AdGuard-Home-Profile-Switcher/issues).
+Licensed under **GNU GPLv3 only**. Personal and commercial use, modification and redistribution are permitted under the [license's conditions](LICENSE). No warranty. Fonts have their own [third-party notices](THIRD_PARTY.md).
 
-## Troubleshooting, backup and maintenance
-
-Start with [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md), which maps setup,
-identity, DNS proof, password, admin, timers, HTTP/TLS and dependency errors to
-safe diagnostics. [docs/MAINTENANCE.md](docs/MAINTENANCE.md) covers consistent
-SQLite backups, updates, rollback, credential recovery and optional HTTPS.
-
-Do not rerun the installer over an existing installation. Do not stop AdGuard
-for a dashboard UI change. Do not delete state or restore an old database over
-newer device preferences as a quick fix.
-
-## Development and testing
-
-```sh
-python3 -m unittest discover -s tests
-node --test tests/test_frontend.cjs
-```
-
-The tests use synthetic clients/fake APIs and local HTTP/TLS listeners, not your
-production server. Node is test tooling only. For the optional guarded real
-AdGuard network-namespace test, read [docs/TESTING.md](docs/TESTING.md) first.
-Never run a test DHCP responder on your household network.
-
-To preview the actual UI with synthetic data only, from a checkout:
-
-```sh
-python3 tools/demo.py
-# Open http://127.0.0.1:8099/
-# For first-run layout: python3 tools/demo.py --port 8100 --initial
-```
-
-The demo deliberately substitutes fake identity/DNS/admin behavior and binds
-loopback only; it is not a production configuration. Screenshots above use this
-explicitly labeled demo, never a real household's devices. AdGuard remains a
-separate service under its own license.
-
-## License and author message
-
-Licensed under **GNU GPL version 3 only (GPL-3.0-only)**. See [LICENSE](LICENSE).
-You may use, modify and redistribute the software, including commercially, under
-GPLv3's conditions. When distributing covered modified software, preserve the
-license/notices and provide the corresponding source as the license requires.
-There is no warranty; read the license for the complete terms.
-
-Third-party font files retain their own SIL Open Font License; see
-[THIRD_PARTY.md](THIRD_PARTY.md). AdGuard Home is a separate dependency under
-its own license, not bundled here.
-
-### A message for you
-
-Hi there! At the time of writing, I'm still a first-year university student taking
-Computing Science. This was just a curiosity project and I'm surprised this
-worked great on a trial of ChatGPT Plus Work. I know vibe-coded stuff is ew, and
-I do plan on actually not relying on AI to code my ideas. This was just a QoL to
-a project I use daily, and I hope it's useful to you too. Thanks for taking the
-time to read this. God bless!
+Hi there! At the time of writing, I'm still a first-year university student taking Computing Science. This was just a curiosity project and I'm surprised this worked great on a trial of ChatGPT Plus Work. I know vibe-coded stuff is ew, and I do plan on actually not relying on AI to code my ideas. This was just a QoL to a project I use daily, and I hope it's useful to you too. Thanks for taking the time to read this. God bless!

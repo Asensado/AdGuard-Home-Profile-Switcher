@@ -31,7 +31,7 @@ class FakeAPI:
         self.filters = True
         self.queries = True
         self.default_parental = True
-        self.default_search = False
+        self.default_search = True
         self.default_browsing = True
         self.search_engines = True
     def clients(self):
@@ -128,9 +128,10 @@ class Tests(unittest.TestCase):
             for key in ('name','ids','tags','upstreams','ignore_statistics','upstreams_cache_size'):
                 self.assertEqual(result[key], BASE[key])
         self.assertTrue(BASE['use_global_settings'])
-    def test_safesearch_disabled_in_every_profile(self):
+    def test_safesearch_enabled_only_in_family(self):
         for name in PROFILES:
-            self.assertFalse(profile_data(BASE, name)['safe_search']['enabled'])
+            self.assertEqual(profile_data(BASE, name)['safe_search']['enabled'],name=='family')
+            self.assertTrue(all(v==(name=='family') for v in profile_data(BASE,name)['safe_search'].values()))
 
     def test_password_hash(self):
         self.assertTrue(verify('correct master password', self.config['master_hash']))
@@ -362,9 +363,9 @@ class DefaultProfileTests(unittest.TestCase):
         self.assertEqual(self.app.default_profile(),'off')
     def test_safe_search_engines_do_not_enforce_when_disabled(self):
         self.api.search_engines=False
-        self.assertEqual(self.app.default_profile(),'family')
-    def test_safe_search_enabled_is_custom(self):
-        self.api.default_search=True
+        self.assertEqual(self.app.default_profile(),'custom')
+    def test_safe_search_disabled_is_custom(self):
+        self.api.default_search=False
         self.assertEqual(self.app.default_profile(),'custom')
 
 if __name__ == '__main__': unittest.main()

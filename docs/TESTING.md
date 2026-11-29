@@ -2,10 +2,10 @@
 
 ## What has actually been tested
 
-At the final local release check, **127 Python tests and 15 frontend tests passed**.
+At the final local release check, **146 Python tests and 21 frontend tests passed**.
 The source/asset/privacy check and installer syntax check passed.
 
-For v0.1.0, the Python regression suite covers fake AdGuard contracts, real
+The Python regression suite covers fake AdGuard contracts, real
 loopback HTTP/TLS, profile flags, ownership, DHCP renewal/address reuse, overlapping
 clients, fresh DNS proof, hostile headers/JSON, default setup lock, admin isolation,
 master change/revocation, footer persistence, temporary restoration and names.
@@ -86,7 +86,11 @@ from the household bridge, or skip the integration test and record the limit.
 - No production configs/keys/state/logs/backups or personal device fixtures.
 - Installer refuses existing installs, no automatic DHCP/global policy mutation.
 - Review transport tradeoffs, rollback ownership, async readiness and unknown errors.
-- Match `prerelease` flag to the channel; 0.1.0 is the initial **beta**, not a claim
+- Match `prerelease` flag to the channel; 0.1.x remains **beta**, not a claim
   of independent audit or universal hardware certification.
 - Publish checksums/source and document unresolved limitations as issues. Never
   label an untested platform as verified to make the support table look broader.
+
+## 0.1.1 update/rollback evidence
+
+Disposable filesystem tests inject low disk, inactive service, backup failure, preflight failure, rename failure, corrupt SQLite and restart health failure. They verify old code recovery, private backup modes, permission revocation and preservation of current device/configuration state. Explicit code rollback is also tested. Source trust rejects symlinks and writable/non-root paths. These service operations are mocked: the updater has not been applied to a production installation or tested through power loss/SIGKILL. Its version scope is intentionally 0.1.0 ↔ 0.1.1. Frontend tests cover version warnings, unsafe release URLs, What’s New read state and independent verse/footer visibility. Browser QA exercised the actual local synthetic demo and appearance controls.

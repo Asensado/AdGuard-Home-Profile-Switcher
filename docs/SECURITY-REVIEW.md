@@ -65,3 +65,7 @@ See the issue tracker and LIMITATIONS.md. Unsolvable protocol/topology boundarie
 are documented, not bypassed. Do not publish a “100% secure” or “all Proxmox
 setups supported” claim. The release gate requires tests and a privacy scan,
 not a claim that no future vulnerability can exist.
+
+## 0.1.1 additions
+
+Bible verses are local text and independent admin-only typed appearance settings. Release/What’s New notices use text nodes and bounded GitHub metadata; metadata cannot run an installer. The console updater is root-only, refuses untrusted source paths, allows only a reviewed version pair and explicit runtime files, backs up privately while stopped, runs candidate preflight as the service user against disposable state, and attempts code rollback on failed checks. Authentication permissions are revoked; current policy/password/timer state is never replaced with an older snapshot. No additional web update route or privileged daemon was introduced. The local health endpoint reveals only version/status and is restricted to the configured server source IP. See [update limits](UPDATING.md).

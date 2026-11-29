@@ -129,8 +129,15 @@ class HTTP(unittest.TestCase):
   self.assertEqual(self.request('/api/admin/login',dict(password='password'),{'Origin':'https://evil.example'})[0],403)
   self.assertEqual(self.request('/api/password',dict(current_password='password',new_password='new password here',bootstrap_code='',mac='02:11:22:33:44:55'))[0],403)
   c=http.client.HTTPConnection('127.0.0.1',self.port);c.request('POST','/api/session',body=b'{"x":1,"x":2}',headers={'Origin':self.config['origin'],'Content-Type':'application/json','Cookie':self.cookie});r=c.getresponse();self.assertEqual(r.status,400);r.read();c.close()
+ def test_health_endpoint_is_version_only_and_restricted_to_server_source(self):
+  from version import VERSION
+  self.config['listen_ip']='127.0.0.1'
+  status,_,body=self.request('/api/health');self.assertEqual(status,200);self.assertEqual(json.loads(body),{'version':VERSION,'status':'running'})
+  self.assertEqual(self.request('/api/health',headers={'Host':'evil.example'})[0],403)
+  self.config['listen_ip']='192.0.2.10'
+  self.assertNotEqual(self.request('/api/health')[0],200)
  def test_all_pages_assets_and_security_headers(self):
-  for path in ['/','/admin','/setup','/history','/about','/blocked','/common.js','/admin.js','/setup.js','/history.js','/version.js','/rubik-regular.woff2']:
+  for path in ['/','/admin','/setup','/history','/about','/whats-new','/blocked','/common.js','/admin.js','/setup.js','/history.js','/version.js','/rubik-regular.woff2']:
    status,headers,body=self.request(path);self.assertEqual(status,200,path);self.assertIn("frame-ancestors 'none'",headers['Content-Security-Policy']);self.assertIn("font-src 'self'",headers['Content-Security-Policy'])
   self.assertEqual(self.request('/../security.py')[0],404)
   self.assertEqual(self.request('/api/wifi')[0],404)

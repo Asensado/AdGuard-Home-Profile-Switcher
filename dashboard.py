@@ -68,7 +68,7 @@ def profile_data(client, profile):
     filtering, browsing, family = PROFILES[profile]
     data.update(use_global_settings=False, filtering_enabled=filtering,
                 safebrowsing_enabled=browsing, parental_enabled=family,
-                safe_search=dict(enabled=False, **{k: False for k in ENGINES}),
+                safe_search=dict(enabled=family, **{k: family for k in ENGINES}),
                 use_global_blocked_services=False, blocked_services=[])
     # Read-only response metadata is not part of the Client update schema.
     for key in ('whois_info', 'disallowed', 'disallowed_rule'):
@@ -85,7 +85,7 @@ def current_profile(client):
                 'use_global_blocked_services', 'blocked_services')
         if all(client.get(k) == expected[k] for k in keys):
             safe = client.get('safe_search', {})
-            if safe.get('enabled') == expected['safe_search']['enabled']:
+            if safe.get('enabled') == expected['safe_search']['enabled'] and (not safe.get('enabled') or all(safe.get(k) is True for k in ENGINES)):
                 return profile
     return 'custom'
 
@@ -135,6 +135,8 @@ class App:
               CREATE TABLE IF NOT EXISTS challenges(token TEXT PRIMARY KEY, name TEXT NOT NULL, created REAL NOT NULL);
               CREATE TABLE IF NOT EXISTS preferences(id INTEGER PRIMARY KEY CHECK(id=1), show_footer INTEGER NOT NULL);
               INSERT OR IGNORE INTO preferences VALUES (1,1);
+              CREATE TABLE IF NOT EXISTS appearance(key TEXT PRIMARY KEY, value INTEGER NOT NULL);
+              INSERT OR IGNORE INTO appearance VALUES ('show_verses',1);
               CREATE TABLE IF NOT EXISTS admin_sessions(token TEXT PRIMARY KEY, expires REAL NOT NULL, version TEXT NOT NULL);
               CREATE TABLE IF NOT EXISTS attempts(scope TEXT NOT NULL, ts REAL NOT NULL);
             ''')
@@ -238,14 +240,17 @@ class App:
 
     def preferences(self):
         with self.db() as db:
-            return {'show_footer': bool(db.execute('SELECT show_footer FROM preferences WHERE id=1').fetchone()[0])}
+            return {'show_footer': bool(db.execute('SELECT show_footer FROM preferences WHERE id=1').fetchone()[0]),
+                    'show_verses': bool(db.execute("SELECT value FROM appearance WHERE key='show_verses'").fetchone()[0])}
 
-    def set_preferences(self, ip, token, show_footer):
-        if type(show_footer) is not bool: raise Denied('show_footer must be boolean.')
+    def set_preferences(self, ip, token, show_footer, show_verses=None):
+        if type(show_footer) is not bool or (show_verses is not None and type(show_verses) is not bool): raise Denied('Appearance options must be boolean.')
         with self.lock:
             self.require_admin(ip,token)
             if not self.config.get('writes_enabled'): raise Denied('Read-only mode: preferences were not changed.')
-            with self.db() as db: db.execute('UPDATE preferences SET show_footer=? WHERE id=1',(int(show_footer),))
+            with self.db() as db:
+                db.execute('UPDATE preferences SET show_footer=? WHERE id=1',(int(show_footer),))
+                if show_verses is not None: db.execute("UPDATE appearance SET value=? WHERE key='show_verses'",(int(show_verses),))
             return self.preferences()
 
     def rate(self, scope, maximum=8, window=900):
@@ -687,7 +692,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             raise Denied('Invalid host.')
         if any(self.headers.get(h) for h in ('Forwarded', 'X-Forwarded-For', 'X-Real-IP')):
             raise Denied('Proxy access is not supported.')
-        navigation = not post and self.command == 'GET' and self.path in ('/', '/blocked', '/admin', '/setup', '/history', '/about') and self.headers.get('Sec-Fetch-Mode') == 'navigate' and self.headers.get('Sec-Fetch-Dest') == 'document'
+        navigation = not post and self.command == 'GET' and self.path in ('/', '/blocked', '/admin', '/setup', '/history', '/about', '/whats-new') and self.headers.get('Sec-Fetch-Mode') == 'navigate' and self.headers.get('Sec-Fetch-Dest') == 'document'
         if self.headers.get('Sec-Fetch-Site') not in (None, 'none', 'same-origin') and not navigation:
             raise Denied('Cross-site access is not allowed.')
         self.server.app.address(self.client_address[0])
@@ -696,8 +701,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         try:
+            if self.path == '/api/health' and self.client_address[0] == self.server.app.config.get('listen_ip'):
+                if len(self.headers.get_all('Host',[])) != 1 or self.headers.get('Host') != urllib.parse.urlsplit(self.server.app.config['origin']).netloc:
+                    raise Denied('Invalid host.')
+                from version import VERSION
+                self.reply(200,{'version':VERSION,'status':'running'})
+                return
             self.guard()
-            files = {'/admin': ('admin.html', 'text/html; charset=utf-8'), '/setup': ('setup.html', 'text/html; charset=utf-8'), '/about': ('about.html', 'text/html; charset=utf-8'), '/history': ('history.html', 'text/html; charset=utf-8'), '/common.js': ('common.js', 'text/javascript'), '/admin.js': ('admin.js', 'text/javascript'), '/setup.js': ('setup.js', 'text/javascript'), '/history.js': ('history.js', 'text/javascript'), '/version.js': ('version.js', 'text/javascript'), '/': ('index.html', 'text/html; charset=utf-8'), '/app.js': ('app.js', 'text/javascript'), '/theme.js':('theme.js','text/javascript'), '/blocked':('blocked.html','text/html; charset=utf-8'), '/blocked.js':('blocked.js','text/javascript'), '/style.css': ('style.css', 'text/css'), '/rubik-regular.woff2': ('rubik-regular.woff2', 'font/woff2'), '/rubik-medium.woff2': ('rubik-medium.woff2', 'font/woff2'), '/rubik-semibold.woff2': ('rubik-semibold.woff2', 'font/woff2'), '/rubik-bold.woff2': ('rubik-bold.woff2', 'font/woff2')}
+            files = {'/whats-new': ('whats-new.html', 'text/html; charset=utf-8'), '/admin': ('admin.html', 'text/html; charset=utf-8'), '/setup': ('setup.html', 'text/html; charset=utf-8'), '/about': ('about.html', 'text/html; charset=utf-8'), '/history': ('history.html', 'text/html; charset=utf-8'), '/common.js': ('common.js', 'text/javascript'), '/admin.js': ('admin.js', 'text/javascript'), '/setup.js': ('setup.js', 'text/javascript'), '/history.js': ('history.js', 'text/javascript'), '/version.js': ('version.js', 'text/javascript'), '/': ('index.html', 'text/html; charset=utf-8'), '/app.js': ('app.js', 'text/javascript'), '/theme.js':('theme.js','text/javascript'), '/blocked':('blocked.html','text/html; charset=utf-8'), '/blocked.js':('blocked.js','text/javascript'), '/style.css': ('style.css', 'text/css'), '/rubik-regular.woff2': ('rubik-regular.woff2', 'font/woff2'), '/rubik-medium.woff2': ('rubik-medium.woff2', 'font/woff2'), '/rubik-semibold.woff2': ('rubik-semibold.woff2', 'font/woff2'), '/rubik-bold.woff2': ('rubik-bold.woff2', 'font/woff2')}
             if self.path in files:
                 name, kind = files[self.path]
                 self.reply(200, (Path(__file__).parent/'static'/name).read_bytes(), kind,extra={'Cache-Control':'public, max-age=604800'} if kind=='font/woff2' else None)
@@ -772,8 +783,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 secure = '' if urllib.parse.urlsplit(app.config['origin']).scheme == 'http' else '; Secure'
                 self.reply(200, {'ok': True}, extra={'Set-Cookie': f'{self.cookie_name()}={token}{secure}; HttpOnly; SameSite=Strict; Path=/; Max-Age=7776000'})
             elif self.path == '/api/admin/preferences':
-                if not isinstance(data,dict) or set(data)!={'show_footer'}: raise Denied('Invalid preferences request.')
-                self.reply(200,app.set_preferences(ip,self.token(),data['show_footer']))
+                if not isinstance(data,dict) or set(data) not in ({'show_footer'}, {'show_footer','show_verses'}): raise Denied('Invalid preferences request.')
+                if 'show_verses' in data and type(data['show_verses']) is not bool: raise Denied('Appearance options must be boolean.')
+                self.reply(200,app.set_preferences(ip,self.token(),data['show_footer'],data.get('show_verses')))
             elif self.path == '/api/admin/login':
                 if not isinstance(data,dict) or set(data)!={'password'} or not isinstance(data['password'],str) or len(data['password'])>256:
                     raise Denied('Invalid admin login request.')

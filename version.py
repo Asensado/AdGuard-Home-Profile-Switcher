@@ -1,6 +1,6 @@
 """Release identity and bounded, cached GitHub metadata; never executes updates."""
 import json,re,threading,time,urllib.request
-VERSION='0.1.0'
+VERSION='0.1.1'
 CHANNEL='beta'
 REPOSITORY='Asensado/AdGuard-Home-Profile-Switcher'
 RELEASES_URL='https://github.com/'+REPOSITORY+'/releases'

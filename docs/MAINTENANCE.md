@@ -67,6 +67,8 @@ network metadata. No backup scheduling is automatically installed.
 
 ## Update the dashboard
 
+For the reviewed **0.1.0 → 0.1.1** transition, prefer the [experimental console update/rollback guide](UPDATING.md). It does not auto-install from the web. Other versions/custom layouts still require the manual process below.
+
 1. Read the new release notes and compatibility/known-issue list. No auto-updater
    runs code from release metadata.
 2. Review your current temporary profiles and make the backup above.

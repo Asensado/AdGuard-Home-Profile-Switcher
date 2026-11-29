@@ -9,7 +9,7 @@ command -v openssl >/dev/null
 [ ! -e /opt/adguard-profile-switcher ] || { echo 'Already installed. Follow docs/MAINTENANCE.md; this installer will not overwrite it.'; exit 1; }
 getent passwd adguard-profile-switcher >/dev/null || useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin adguard-profile-switcher
 install -d -o root -g root -m 755 /opt/adguard-profile-switcher /opt/adguard-profile-switcher/static
-install -m 644 dashboard.py quality_of_life.py security.py version.py tls_support.py configure.py manage.py /opt/adguard-profile-switcher/
+install -m 644 dashboard.py quality_of_life.py security.py version.py tls_support.py configure.py manage.py update.py RELEASE.json /opt/adguard-profile-switcher/
 install -m 644 static/* /opt/adguard-profile-switcher/static/
 install -d -o root -g adguard-profile-switcher -m 750 /etc/adguard-profile-switcher
 install -d -o adguard-profile-switcher -g adguard-profile-switcher -m 700 /var/lib/adguard-profile-switcher

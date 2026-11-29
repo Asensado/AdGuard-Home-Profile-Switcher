@@ -47,3 +47,20 @@ test('confirmed clear is device scoped with proof',()=>using({confirmed:true,eve
 test('forget permission does not change profile',()=>using({remembered:true,profile:'off'},async h=>{h.events['forgetMaster:click']();await settled(h);assert.equal(h.state.remembered,false);assert.equal(h.state.profile,'off');}));
 test('reconnect clears password and does not replay prior write',()=>using({},async h=>{h.nodes.password.value='synthetic';h.winEvents.online();await settled(h);assert.equal(h.nodes.password.value,'');assert(!h.state.calls.some(([u])=>u==='/api/profile'));}));
 test('password failure does not mark profile successful',()=>using({wrongPassword:true},async h=>{await h.run("apply('off','wrong')");assert.equal(h.state.profile,'family');assert.equal(h.nodes.dnsStateLabel.textContent,'Error');}));
+
+function releaseHarness({available=null,preferences={show_footer:true,show_verses:true},seen=null,pathname='/',checked=true}={}){
+ const created=[],nodes={},store=new Map(seen?[['switcher-whats-new',seen]]:[]);
+ function node(name){return {name,hidden:true,textContent:'',children:[],attrs:{},classList:{add(){}},setAttribute(k,v){this.attrs[k]=v;},append(...children){this.children.push(...children);},after(n){created.push(n);}};}
+ for(const name of ['header','footer','main','releaseBanner','releaseLink','releaseMessage','badge'])nodes[name]=node(name);
+ const document={createElement:node,querySelector:s=>nodes[s],querySelectorAll:()=>[nodes.badge],getElementById:id=>nodes[id]};
+ const window={};const context=vm.createContext({window,document,location:{protocol:'http:',hostname:'127.0.0.1',pathname},Date,URL,AbortController,setTimeout,clearTimeout,localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},fetch:async path=>({ok:true,json:async()=>path==='/api/preferences'?preferences:{version:'0.1.1',channel:'beta',checked,available}})});
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'../static/version.js'),'utf8'),context);
+ return {nodes,created,window,store};
+}
+async function releaseSettled(){for(let i=0;i<8;i++)await Promise.resolve();}
+test('outdated version warning shows installed/latest and beta release',async()=>{const h=releaseHarness({available:{version:'0.1.2',channel:'beta',url:'https://github.com/Asensado/AdGuard-Home-Profile-Switcher/releases/tag/v0.1.2'}});await releaseSettled();assert.equal(h.nodes.releaseBanner.hidden,false);assert.match(h.nodes.releaseMessage.textContent,/Installed v0.1.1 is behind v0.1.2 \(beta\)/);});
+test('unsafe release link cannot activate update banner',async()=>{const h=releaseHarness({available:{version:'99',channel:'beta',url:'https://evil.example/code'}});await releaseSettled();assert.equal(h.nodes.releaseBanner.hidden,true);});
+test('new installed version has Whats New notice without loading remote HTML',async()=>{const h=releaseHarness({seen:'0.1.0'});await releaseSettled();assert(h.created.some(n=>n.attrs['aria-label']==='What’s New'&&n.children[1].href==='/whats-new'));});
+test('reading Whats New suppresses same-version notice in this browser',async()=>{const h=releaseHarness({pathname:'/whats-new'});await releaseSettled();assert.equal(h.store.get('switcher-whats-new'),'0.1.1');assert(!h.created.some(n=>n.attrs['aria-label']==='What’s New'));});
+test('verses can be disabled while footer stays visible and vice versa',async()=>{const h=releaseHarness({preferences:{show_footer:true,show_verses:false}});await releaseSettled();let verse=h.created.find(n=>n.attrs['aria-label']==='Bible verse');assert.equal(verse.hidden,true);assert.equal(h.nodes.footer.hidden,false);h.window.SwitcherAppearance({show_footer:false,show_verses:true});assert.equal(verse.hidden,false);assert.equal(h.nodes.footer.hidden,true);});
+test('offline update check is honest and does not say current or outdated',async()=>{const h=releaseHarness({checked:false});await releaseSettled();assert.equal(h.nodes.releaseBanner.hidden,true);assert(h.nodes.header.children.some(n=>n.textContent.includes('Update check unavailable')));});

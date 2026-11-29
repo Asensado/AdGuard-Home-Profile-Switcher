@@ -23,7 +23,7 @@ def main():
   page=Page();page.feed(p.read_text());assert len(page.ids)==len(set(page.ids)),('Duplicate HTML id',p)
   ids.update(page.ids)
   for asset in page.assets:assert asset.startswith('/') and (ROOT/'static'/asset[1:]).is_file(),('Missing asset',p,asset)
-  assert '0.1.0' in p.read_text(),('Missing version',p)
+  assert VERSION in p.read_text(),('Missing version',p)
  for p in (ROOT/'static').glob('*.js'):
   for ident in re.findall(r"(?:\$|byId)\('([^']+)'\)",p.read_text()):assert ident in ids,('Missing HTML control',p,ident)
  # Block exact origin-household identifiers; generic example/private subnets are allowed.
